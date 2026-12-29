@@ -1,33 +1,76 @@
 
-name: WARDAN JAR
+name: WARDAN CLIENT JAR
 
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
 
 jobs:
   build:
+    name: Build WARDAN CLIENT
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Download Repository
+        uses: actions/checkout@v4
 
-      - name: Extract WARDAN Client
-        run: unzip -q wardan-client-0_9.zip -d p
+      - name: Check WARDAN ZIP
+        run: |
+          if [ ! -f "wardan-client-0_9.zip" ]; then
+            echo "ERROR: WARDAN ZIP not found!"
+            ls -la
+            exit 1
+          fi
 
-      - uses: actions/setup-java@v4
+      - name: Extract WARDAN
+        run: |
+          mkdir -p p
+          unzip -q wardan-client-0_9.zip -d p
+          echo "WARDAN files extracted:"
+          find p -maxdepth 3 -type f | head -100
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.2.1'
 
-      - name: Build WARDAN
-        run: gradle build
+      - name: Find WARDAN Project
+        run: |
+          PROJECT_DIR=$(find p -type f \( -name build.gradle -o -name build.gradle.kts \) -printf '%h\n' | head -1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: Gradle project not found!"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Build WARDAN JAR
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew build
+          else
+            gradle build
+          fi
         working-directory: p
+
+      - name: Check JAR
+        run: |
+          find p -type f -name "*.jar" -print
+          test -n "$(find p -type f -path '*/build/libs/*.jar' -print -quit)"
 
       - name: Upload WARDAN JAR
         uses: actions/upload-artifact@v4
         with:
-          name: wardan-jar
-          path: p/build/libs/*.jar
+          name: WARDAN-CLIENT-0.9-JAR
+          path: p/**/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 30
